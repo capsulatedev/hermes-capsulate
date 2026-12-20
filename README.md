@@ -39,7 +39,11 @@ hermes config set terminal.backend capsulate
 | `region` | any | Region id. |
 | `persistent` | `false` | Keep each task's capsule between sessions (below). |
 | `idle_minutes` | `15` | With `persistent`, minutes without use before the capsule sleeps (5 to 1440). |
-| `base_url` | `https://api.capsulate.dev` | API address. |
+| `base_url` | `https://api.capsulate.dev` | API address (https; plain http only to a loopback address). |
+
+The plugin reads its settings and the key of the active profile only. `CAPSULATE_BASE_URL`, `CAPSULATE_TEAM_ID`,
+`CAPSULATE_ALLOW_INSECURE_BASE_URL` and `CAPSULATE_TOKEN` in the process environment are ignored, so one profile's
+values never reach another's capsules.
 
 A per-task image from a batch run (`<backend>_image`) is used as the template for that task.
 
@@ -54,6 +58,14 @@ A per-task image from a batch run (`<backend>_image`) is used as the template fo
 - Hermes's shell session works as on its built-in backends: the working directory and exported variables carry over
   between commands, and the file tools (read, write, patch, search) run through the same shell. Output over 1 MiB,
   large file contents and long scripts travel through the capsule's files API instead of the exec call.
+- A command never runs twice. When the network drops an answer, the plugin asks the capsule about the job before
+  anything else: a job that is running or done answers with its output, and one whose answer was lost after it ended
+  fails with a message giving its exit code instead of running again.
+- **Approval prompts.** The backend declares itself a container (its own filesystem and kernel, away from this
+  machine), and Hermes skips its dangerous-command approval prompts on container backends. So commands the model
+  writes, `rm -rf` and `sudo` included, run in the capsule without asking you first. They cannot touch this machine,
+  but they act on everything in the capsule: its files, and whatever the capsule can reach on the network with
+  credentials you put there.
 - On the Free plan a capsule ends at minute 60. The next command then starts a new capsule and Hermes tells the
   model its environment was recreated: files written in the old capsule are gone.
 

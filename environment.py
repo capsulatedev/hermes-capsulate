@@ -37,6 +37,8 @@ MAX_OUTPUT_BYTES = 80 << 20
 CANCEL_POLL_SEC = 15
 #: Seconds to wait for a new or woken capsule to be ready.
 READY_TIMEOUT_SEC = 180
+#: The API address when the plugin's ``base_url`` setting is empty.
+DEFAULT_BASE_URL = "https://api.capsulate.dev"
 
 _GONE_STATUSES = frozenset({"DESTROYING", "DESTROYED", "ERROR", "FAILED", "TERMINATED", "EXPIRED"})
 
@@ -46,6 +48,21 @@ def _inner_timeout(timeout: int) -> int:
     if timeout <= 0:
         return 0
     return max(1, timeout - min(3, max(1, timeout // 10)))
+
+
+def _client(api_key: str, base_url: str | None) -> Capsulate:
+    """A client configured by this plugin's settings alone.
+
+    The SDK fills what it is not given from the process environment (``CAPSULATE_BASE_URL``, ``CAPSULATE_TEAM_ID``,
+    ``CAPSULATE_ALLOW_INSECURE_BASE_URL``, ``CAPSULATE_TOKEN``), which every Hermes profile in the process shares. So
+    the address is always given (the ``base_url`` setting, else the default), plain http is refused except to a
+    loopback address, and the team and token the SDK may have read are cleared: an API key launches into its own
+    team, and the key from this profile's secret scope is the only credential."""
+    client = Capsulate(api_key, base_url=base_url or DEFAULT_BASE_URL, allow_insecure_base_url=False)
+    cfg = client._cfg  # the SDK has no public switch for this yet; tests/test_environment.py pins the behaviour
+    cfg.team_id = None
+    cfg.token = None
+    return client
 
 
 def _describe(e: BaseException) -> str:
@@ -79,7 +96,7 @@ class Launcher:
         self.template, self.size, self.region = template, size, region
         self.persistent, self.idle_minutes = persistent, idle_minutes
         self.state, self.task_id = state, task_id
-        self.client = client or Capsulate(api_key, base_url=base_url)
+        self.client = client or _client(api_key, base_url)
 
     def _key(self) -> str:
         # Plugin state keys allow few characters; a task id may hold any.

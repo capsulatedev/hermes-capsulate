@@ -2,7 +2,7 @@ name: capsulate
 label: Capsulate
 manifest_version: 2
 kind: backend
-version: 0.1.0
+version: 0.1.1
 author: Capsulate
 license: MIT
 homepage: https://github.com/capsulatedev/hermes-capsulate

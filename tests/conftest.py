@@ -48,8 +48,8 @@ def _hermes_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytes
     monkeypatch.setenv("HERMES_HOME", str(home))
     if request.node.get_closest_marker("live"):
         return home
-    monkeypatch.delenv("CAPSULATE_API_KEY", raising=False)
-    monkeypatch.delenv("CAPSULATE_BASE_URL", raising=False)
+    for name in ("CAPSULATE_API_KEY", "CAPSULATE_BASE_URL", "CAPSULATE_TEAM_ID", "CAPSULATE_TOKEN", "CAPSULATE_ALLOW_INSECURE_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
     return home
 
 
@@ -75,8 +75,9 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 
     fake = fake_api.FakeApi()
 
-    def client(api_key: str, base_url: str | None = None) -> Any:
+    def client(api_key: str, base_url: str | None = None, **kwargs: Any) -> Any:
         assert api_key == fake_api.KEY
+        assert kwargs == {"allow_insecure_base_url": False}
         return fake.client()
 
     monkeypatch.setattr(environment, "Capsulate", client)

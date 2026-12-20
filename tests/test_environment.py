@@ -202,3 +202,61 @@ def test_output_larger_than_one_exec_answer_comes_back_whole(env: CapsulateEnvir
     assert res["returncode"] == 0
     assert res["output"].count("y") == 3_000_000
     assert res["output"].rstrip().endswith("end")
+
+
+def test_an_answer_lost_after_the_command_finished_does_not_run_it_twice(api: Any, env: CapsulateEnvironment, tmp_path: Path) -> None:
+    # Review of the catalog entry: a start whose answer the network dropped after the command ended was asked again
+    # and ran the command a second time. The finished job's tombstone now answers that retry instead.
+    counter = tmp_path / "runs"
+    assert env.execute("true")["returncode"] == 0
+    env.shell._sleep = lambda _s: None
+    api.drop_next_answer("POST", "/exec", 502, "Exec failed: the node did not answer")
+    res = env.execute(f"echo run >> {counter}")
+    assert counter.read_text() == "run\n"
+    assert res["returncode"] == 1
+    assert "ran (exit code 0)" in res["output"] and "not run again" in res["output"]
+    again = env.execute(f"echo run >> {counter}; cat {counter}")
+    assert again["returncode"] == 0
+    assert counter.read_text() == "run\nrun\n"
+
+
+def test_a_start_that_reaches_its_job_again_only_reports_on_it(env: CapsulateEnvironment, tmp_path: Path) -> None:
+    from capsulate_plugin import _shell
+
+    counter = tmp_path / "runs"
+    job = _shell._JOB_PREFIX + "testsameid0123456789"
+    start = ["/bin/sh", "-c", _shell._JOB, _shell._HEADER, "start", job, "5", "1000", "0", "0", "", "0", "", "1", "0"]
+    argv = [*start, "/bin/sh", "-c", f"echo run >> {counter}; echo out"]
+    first = _shell._read_answer(env.shell.capsule.exec(argv, timeout_sec=30))
+    assert (first.state, first.code, first.stdout) == ("done", 0, "out\n")
+    second = _shell._read_answer(env.shell.capsule.exec(argv, timeout_sec=30))
+    assert (second.state, second.code) == ("spent", 0)
+    assert counter.read_text() == "run\n"
+    Path(job + ".end").unlink()
+
+
+def test_settings_come_from_the_plugin_never_the_process_environment(api: Any, workspace: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Review of the catalog entry: process-wide CAPSULATE_* variables are shared by every Hermes profile in the process.
+    monkeypatch.setenv("CAPSULATE_TEAM_ID", "team-of-another-profile")
+    monkeypatch.setenv("CAPSULATE_TOKEN", "token-of-another-profile")
+    e = make_provider().create_environment(cwd=workspace, timeout=60)
+    try:
+        [launch] = [c["launch"] for c in api.capsules.values()]
+        assert "teamId" not in launch
+    finally:
+        e.cleanup()
+
+
+def test_the_client_ignores_capsulate_variables_in_the_process_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CAPSULATE_BASE_URL", "http://elsewhere.example")
+    monkeypatch.setenv("CAPSULATE_ALLOW_INSECURE_BASE_URL", "1")
+    monkeypatch.setenv("CAPSULATE_TEAM_ID", "team-of-another-profile")
+    monkeypatch.setenv("CAPSULATE_TOKEN", "token-of-another-profile")
+    client = env_mod._client("cap_live_profile_key", None)
+    assert client._cfg.base_url == "https://api.capsulate.dev/api/v1"
+    assert client._cfg.team_id is None and client._cfg.token is None
+    assert client._cfg.auth_headers() == {"Authorization": "Bearer cap_live_profile_key"}
+    assert env_mod._client("cap_live_profile_key", "https://api.example.test")._cfg.base_url == "https://api.example.test/api/v1"
+    assert env_mod._client("cap_live_profile_key", "http://127.0.0.1:8080")._cfg.base_url == "http://127.0.0.1:8080/api/v1"
+    with pytest.raises(ValueError, match="plain http"):
+        env_mod._client("cap_live_profile_key", "http://elsewhere.example")

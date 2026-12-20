@@ -2,7 +2,7 @@
 # dependencies); it is not published as a Python package.
 [project]
 name = "hermes-capsulate"
-version = "0.1.0"
+version = "0.1.1"
 description = "Capsulate terminal backend for Hermes Agent: commands run in a Capsulate capsule, a KVM virtual machine"
 readme = "README.md"
 license = "MIT"
