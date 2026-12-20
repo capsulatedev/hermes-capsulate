@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Hermes Agent commit the tests import (they use Hermes's own shell session and file tools).
+  HERMES_REF: f96408c40f1aed2a6b67c7561b9def9ae5a8da62
+  HERMES_REPO: https://github.com/NousResearch/hermes-agent
+
+jobs:
+  test:
+    name: Tests on Hermes Agent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Hermes Agent
+        run: |
+          git init -q "$RUNNER_TEMP/hermes" && cd "$RUNNER_TEMP/hermes"
+          git fetch -q --depth 1 "$HERMES_REPO" "$HERMES_REF" && git checkout -q FETCH_HEAD
+      - name: Install
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -e "$RUNNER_TEMP/hermes" 'capsulate>=0.1.1,<0.2' pytest mypy ruff
+      - name: Lint
+        run: |
+          "$RUNNER_TEMP/venv/bin/ruff" check .
+          "$RUNNER_TEMP/venv/bin/ruff" format --check .
+      - name: Types
+        run: |
+          mkdir -p .mypy-path/capsulate_plugin
+          for f in __init__ provider environment _shell; do ln -s "../../$f.py" ".mypy-path/capsulate_plugin/$f.py"; done
+          MYPYPATH=.mypy-path "$RUNNER_TEMP/venv/bin/mypy" -p capsulate_plugin
+      - name: Tests (a local stand-in for Capsulate, no key)
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q
+      - name: Hermes plugin validation
+        env:
+          HERMES_HOME: ${{ runner.temp }}/hermes-home
+        run: |
+          mkdir -p "$HERMES_HOME" "$RUNNER_TEMP/plugin"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/plugin"
+          "$RUNNER_TEMP/venv/bin/hermes" plugins validate "$RUNNER_TEMP/plugin"

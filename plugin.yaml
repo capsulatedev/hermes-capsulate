@@ -1,0 +1,68 @@
+name: capsulate
+label: Capsulate
+manifest_version: 2
+kind: backend
+version: 0.1.0
+author: Capsulate
+license: MIT
+homepage: https://github.com/capsulatedev/hermes-capsulate
+description: >
+  Capsulate terminal backend for Hermes Agent: the terminal, file and code
+  tools run in a Capsulate capsule (a KVM virtual machine with its own kernel)
+  instead of on this machine. Select it with
+  `hermes config set terminal.backend capsulate`. Needs a Capsulate API key in
+  CAPSULATE_API_KEY. Every command is an HTTPS call to the Capsulate API
+  (https://api.capsulate.dev by default).
+requires_hermes: ">=0.23.0"
+platforms: [linux, macos, windows]
+tags: [terminal, sandbox, vm, cloud]
+provides_tools: []
+provides_hooks: []
+provides_middleware: []
+requires_env: [CAPSULATE_API_KEY]
+python_dependencies:
+  - "capsulate>=0.1.1,<0.2"
+config_schema:
+  api_key:
+    type: secret
+    env: CAPSULATE_API_KEY
+    required: true
+    label: Capsulate API key
+    description: "API key from the Capsulate dashboard (Settings, API & Keys) at https://capsulate.dev."
+  template:
+    type: str
+    default: ubuntu-22.04-headless
+    label: Template
+    description: >
+      Template each new capsule starts from, such as ubuntu-22.04-headless
+      (commands run as root) or a Linux desktop template (commands run as the
+      capsulate user, which has passwordless administrator rights).
+  size:
+    type: str
+    default: ""
+    label: Size
+    description: "Capsule size such as 1c2g, 2c4g or 4c8g; empty means 1c2g, which every plan runs (Free has 1c2g only)."
+  region:
+    type: str
+    default: ""
+    label: Region
+    description: "Region id; empty lets Capsulate choose."
+  persistent:
+    type: bool
+    default: false
+    label: Keep the capsule between sessions
+    description: >
+      Launch a persistent capsule and reuse it for the same task: it sleeps
+      after idle_minutes and wakes on the next command, with its files kept.
+      Needs a plan that includes persistent computers; otherwise each session
+      gets a new capsule, removed when the session ends.
+  idle_minutes:
+    type: int
+    default: 15
+    label: Sleep after idle (minutes)
+    description: "With persistent, minutes without use before the capsule sleeps (5 to 1440)."
+  base_url:
+    type: str
+    default: ""
+    label: API address
+    description: "Capsulate API address; empty uses https://api.capsulate.dev."

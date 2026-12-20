@@ -1,0 +1,44 @@
+# Development settings only. Hermes installs this plugin from its git repository (plugin.yaml lists its Python
+# dependencies); it is not published as a Python package.
+[project]
+name = "hermes-capsulate"
+version = "0.1.0"
+description = "Capsulate terminal backend for Hermes Agent: commands run in a Capsulate capsule, a KVM virtual machine"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Capsulate", email = "hello@capsulate.dev" }]
+requires-python = ">=3.11"
+dependencies = ["capsulate>=0.1.1,<0.2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "mypy>=1.10", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://capsulate.dev"
+Repository = "https://github.com/capsulatedev/hermes-capsulate"
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"_shell.py" = ["UP031"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["capsulate_plugin"]
+known-third-party = ["capsulate", "agent", "tools"]
+
+# The plugin folder is a package with relative imports, as Hermes loads it; type-check its modules under a package
+# name (CONTRIBUTING.md has the command).
+[tool.mypy]
+strict = true
+# Hermes ships no type information, so its base classes are Any here.
+disallow_subclassing_any = false
+
+[[tool.mypy.overrides]]
+module = ["agent.*", "tools.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
